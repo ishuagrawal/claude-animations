@@ -377,8 +377,8 @@ const kt = n => Math.round(n / 1000) + 'k';
 const MATH = [
   { y: 352, head: `One request at ${kt(R0.ctx0)} of context`, rows: [
     [R0.ctx0, '#9a9891', `${kt(R0.ctx0)} context`, '$0.20 / M', 'cached', R0.read],
-    [R0.add, C.neu, `${(R0.add / 1000).toFixed(1)}k new`, '$8 / M', 'new, written to cache', R0.write],
-    [S.out, C.amber, `${(S.out / 1000).toFixed(1)}k reply`, '$20 / M', 'output', R0.outc],
+    [R0.add, C.neu, `${(R0.add / 1000).toFixed(1)}k new input (tool results, your message)`, '$8 / M', 'new, written to cache', R0.write],
+    [S.out, C.amber, `${(S.out / 1000).toFixed(1)}k Claude's reply (output)`, '$20 / M', 'output', R0.outc],
   ], total: R0.read + R0.write + R0.outc, unit: 'per request' },
   { y: 652, head: `One compaction at ${kt(CP.from)}`, rows: [
     [CP.from, '#9a9891', `${kt(CP.from)} context`, '$0.20 / M', 'read once more to summarise', CP.read],
