@@ -16,6 +16,7 @@ const ev = (t, k, v = 1) => EV.push({ t, k, v });
 // ---------------------------------------------------------------- data
 const reqCost = r => r.read + r.write + r.outc;
 const CURVES = Object.fromEntries(Object.entries(WORKFLOWS).map(([k, wf]) => [k, curve(wf, LW)]));
+{ const cs = [100000, 150000, 200000].map(sl => curve({ ...WORKFLOWS.short, session: sl }, LW)); CURVES.short = cs[0].map((p, i) => [p[0], (cs[0][i][1] + cs[1][i][1] + cs[2][i][1]) / 3]); }
 const curveAt = (cv, cap) => {
   const lc = Math.log(cap);
   for (let i = 1; i < cv.length; i++) if (Math.log(cv[i][0]) >= lc) { const a = cv[i - 1], b = cv[i], k = (lc - Math.log(a[0])) / (Math.log(b[0]) - Math.log(a[0])); return lerp(a[1], b[1], k); }
@@ -71,7 +72,9 @@ TITLES.forEach(tt => ev(tt.t0, 'msg'));
 const PX0 = 250, PX1 = 1540, PTOP = 300, PBASE = 920;
 const PH = PBASE - PTOP;
 const xReq = i => PX0 + (i / (N - 1)) * (PX1 - PX0);
-const yReq = u => PBASE - (usd(u) / 0.3) * PH;
+let REQMAX = 0.3; // dollars at the top of the per-request axis; widens to $1.00 when the first compaction lands
+const yReq = u => PBASE - (usd(u) / REQMAX) * PH;
+const zoomReq = t => E.io3(inv(T.B, T.B + 0.9, t));
 const YC = 170; // dollars at the top of the total-cost axis
 const yCum = u => PBASE - (usd(u) / YC) * PH;
 const capX = cap => PX0 + (Math.log(cap / 1e5) / Math.log(10)) * (PX1 - PX0);
@@ -108,6 +111,7 @@ function polyline(x, pts, color, w, a = 1) {
   x.save(); x.globalAlpha *= a; x.beginPath(); pts.forEach(([X, Y], i) => (i ? x.lineTo(X, Y) : x.moveTo(X, Y)));
   x.strokeStyle = color; x.lineWidth = w; x.lineJoin = 'round'; x.lineCap = 'round'; x.stroke(); x.restore();
 }
+const tint = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; };
 const label = (x, s, X, Y, color, size = 24, align = 'left', weight = 500) => text(x, s, X, Y, F.sans(size, weight), color, align);
 function pill(x, s, X, Y, color, size = 22) {
   x.font = F.sans(size, 600); const w = x.measureText(s).width + 36;
@@ -123,18 +127,29 @@ function linePts(l, t, upto) {
 }
 const headY = (l, t, p) => { const i0 = Math.floor(p), f = p - i0, i1 = Math.min(N - 1, i0 + 1); return lerp(yReq(lerp(l.req[i0], l.req[i1], f)), yCum(lerp(l.cum[i0], l.cum[i1], f)), kCum(t)); };
 
+const MINS = Object.fromEntries(Object.keys(CURVES).map(k => [k, minOf(CURVES[k])[1]]));
+const niceStep = span => { const raw = span / 5; for (const st of [5, 10, 20, 25, 50, 100]) if (st >= raw) return st; return 100; };
+function dollarTicks(k) { const m = usd(MINS[k]), lo = RLO * m, hi = RHI * m, st = niceStep(hi - lo); const v = []; for (let d = Math.ceil(lo / st) * st; d <= hi; d += st) v.push(d); return v; }
 function axes(x, t) {
   const a = E.out3(inv(0.2, 1.0, t)) * (1 - 0.6 * E.io2(inv(T.H + 1.0, T.H + 2.0, t)));
   x.save(); x.globalAlpha = a;
   x.fillStyle = '#3a3a35'; x.fillRect(PX0, PBASE, PX1 - PX0, 2); x.fillRect(PX0, PTOP - 30, 2, PH + 30);
-  const kc = kCum(t), ku = kU(t), kr = kRel(t) * (1 - E.io3(inv(T.S, T.S + 1.0, t)));
-  const grid = (vals, yf, fmt, aa) => { if (aa <= 0.01) return; x.save(); x.globalAlpha *= aa; vals.forEach(v => { const y = yf(v); x.fillStyle = '#262623'; x.fillRect(PX0 + 2, y, PX1 - PX0, 1); text(x, fmt(v), PX0 - 16, y + 7, F.mono(20), C.text3, 'right'); }); x.restore(); };
-  grid([0.1, 0.2, 0.3], v => PBASE - (v / 0.3) * PH, v => '$' + v.toFixed(2), 1 - kc);
-  grid([50, 100, 150], v => PBASE - (v / YC) * PH, v => '$' + v, kc * (1 - kRel(t)));
-  grid([1, 1.5, 2], yRel, v => v.toFixed(1) + '×', kr);
-  [['cost of each request', 1 - kc], ['total spent', kc * (1 - kRel(t))], ['cost vs. the best setting', kr]].forEach(([s, aa]) => { if (aa <= 0.01) return; x.save(); x.globalAlpha *= aa; x.translate(PX0 - 100, (PTOP + PBASE) / 2); x.rotate(-Math.PI / 2); text(x, s, 0, 0, F.sans(22), C.text3, 'center'); x.restore(); });
+  const kc = kCum(t), ku = kU(t), kr = kRel(t), ks = kSum(t), z = zoomReq(t);
+  const tick = (y, s, aa) => { if (aa <= 0.01 || y < PTOP - 34 || y > PBASE + 1) return; x.save(); x.globalAlpha *= aa; x.fillStyle = '#2c2c29'; x.fillRect(PX0 + 2, y, PX1 - PX0, 1); text(x, s, PX0 - 16, y + 8, F.mono(24, 500), '#d2cfc5', 'right'); x.restore(); };
+  const yV = v => PBASE - (v / REQMAX) * PH;
+  [0.05, 0.1, 0.15, 0.2, 0.25, 0.3].forEach(v => tick(yV(v), '$' + v.toFixed(2), (1 - inv(0, 0.3, z)) * (1 - kc)));
+  [0.25, 0.5, 0.75, 1.0].forEach(v => tick(yV(v), '$' + v.toFixed(2), inv(0.55, 1, z) * (1 - inv(0, 0.4, kc))));
+  [25, 50, 75, 100, 125, 150].forEach(v => tick(yCum(v / USD), '$' + v, inv(0.6, 1, kc) * (1 - inv(0, 0.35, kr))));
+  // per-kind scale: real dollars for the curve on screen
+  const owners = [['small', T.G, TYPES[0].t], ...TYPES.map((ty, i) => [ty.key, ty.t, TYPES[i + 1]?.t ?? T.S])];
+  owners.forEach(([k, t0, t1]) => {
+    const w = (k === 'small' ? inv(0.65, 1, kr) : E.out3(inv(t0, t0 + 0.35, t))) * (1 - E.io2(inv(t1 - 0.05, t1 + 0.3, t))) * (1 - ks);
+    if (w <= 0.01) return;
+    dollarTicks(k).forEach(v => { const u = v / USD, y = k === 'small' ? lerp(yCum(u), yRel(u / MINS.small), kr) : yRel(u / MINS[k]); tick(y, '$' + v, w); });
+  });
+  [['cost of each request', 1 - inv(0, 0.4, kc)], ['total spent', inv(0.6, 1, kc) * (1 - inv(0, 0.35, kr))], ['total cost of the same work', inv(0.65, 1, kr) * (1 - ks)]].forEach(([s, aa]) => { if (aa <= 0.01) return; x.save(); x.globalAlpha *= aa; x.translate(PX0 - 120, (PTOP + PBASE) / 2); x.rotate(-Math.PI / 2); text(x, s, 0, 0, F.sans(23, 500), '#a9a69c', 'center'); x.restore(); });
   x.save(); x.globalAlpha *= 1 - ku;
-  [0, 200, 400, 600, 800].forEach(v => text(x, String(v), xReq(Math.min(N - 1, v)), PBASE + 38, F.mono(21), C.text3, 'center'));
+  [0, 200, 400, 600, 800].forEach(v => text(x, String(v), xReq(Math.min(N - 1, v)), PBASE + 38, F.mono(22), C.text2, 'center'));
   text(x, 'requests in one long session  →', PX1, PBASE + 80, F.sans(22), C.text3, 'right');
   x.restore();
   x.save(); x.globalAlpha *= ku;
@@ -193,14 +208,19 @@ function drawLines(x, t) {
     if (l === L967 && t > T.C && t < T.E) a *= 1 - 0.55 * E.io2(inv(T.C, T.C + 0.8, t));
     if (l === L400 && t > T.D && t < T.E) a *= 1 - 0.45 * E.io2(inv(T.D, T.D + 0.8, t));
     if (t > T.E) a = fadeU;
-    const sa = a * (1 - kc);
+    const sa = a * (1 - kc) * (l !== L120 ? 1 - 0.75 * E.io2(inv(T.D, T.D + 0.6, t)) : 1);
     if (sa > 0) {
       x.save(); x.globalAlpha = sa;
+      const labA = l !== L120 ? 1 - E.io2(inv(T.D, T.D + 0.5, t)) : 1;
       l.spikes.forEach((s, j) => {
         if (s.i > p) return;
-        const X = xReq(s.i), y0 = yReq(l.req[s.i]), y1 = Math.max(PTOP - 40, yReq(l.req[s.i] + s.u));
-        x.fillStyle = l.color; x.fillRect(X - 1.5, y1, 3, y0 - y1); x.beginPath(); x.arc(X, y1, 4.5, 0, Math.PI * 2); x.fill();
-        if (j === 0) { x.save(); x.globalAlpha *= E.out3(inv(l.spikeT[0], l.spikeT[0] + 0.4, t)) * (l !== L120 ? 1 - E.io2(inv(T.D, T.D + 0.5, t)) : 1); pill(x, l === L120 ? `${money(s.u)} each` : `compaction: ${money(s.u)}`, X + (l === L120 ? 120 : 0), PTOP - 58, l.color, 21); x.restore(); }
+        const g = E.out3(inv(l.spikeT[j], l.spikeT[j] + 0.35, t));
+        const X = xReq(s.i), w = l === L120 ? 5 : 14, top = Math.max(PTOP - 30, PBASE - (PBASE - yReq(s.u)) * g);
+        x.fillStyle = tint(l.color, l === L120 ? 0.35 : 0.24); x.fillRect(X - w / 2, top, w, PBASE - top);
+        if (l !== L120) { x.strokeStyle = l.color; x.lineWidth = 1.6; x.strokeRect(X - w / 2 + 0.8, top + 0.8, w - 1.6, PBASE - top - 0.8); }
+        x.fillStyle = l.color; x.fillRect(X - w / 2, top, w, 3);
+        if (l !== L120) { x.save(); x.globalAlpha *= g * labA; text(x, money(s.u), X, top - 12, F.mono(20, 600), l.color, 'center'); x.restore(); }
+        else if (j === 0) { x.save(); x.globalAlpha *= g; text(x, `${money(s.u)} each, ${L120.spikes.length} times`, X + 4, top - 14, F.mono(21, 600), l.color); x.restore(); }
       });
       x.restore();
     }
@@ -262,7 +282,7 @@ function drawU(x, t) {
   if (d > 0 && fadeAll > 0) {
     const pts = []; for (let X = PX0; X <= PX1; X += 4) pts.push([X, yU(X, t)]);
     x.save(); x.globalAlpha = fadeAll; x.beginPath(); x.rect(PX0, PTOP - 60, (PX1 - PX0) * d, PH + 60); x.clip();
-    polyline(x, pts, C.claude, act ? 3 : 5, act ? 0.3 : 1);
+    polyline(x, pts, C.claude, 5, 1 - E.io2(inv(TYPES[0].t - 0.1, TYPES[0].t + 0.3, t)));
     x.restore();
     const aa = E.out3(inv(UDRAW[1], UDRAW[1] + 0.8, t)) * (1 - E.io2(inv(T.G, T.G + 0.6, t)));
     if (aa > 0) {
@@ -275,17 +295,21 @@ function drawU(x, t) {
   // sweet spot of the measured mix
   const sb = E.out3(inv(DROP + 3.6, DROP + 4.4, t)) * (1 - E.io2(inv(TYPES[0].t, TYPES[0].t + 0.5, t)));
   if (sb > 0) { const [b0, b1, bm] = BANDS.small; x.save(); x.globalAlpha = sb; x.fillStyle = 'rgba(71,177,129,0.14)'; x.fillRect(capX(b0), PTOP - 30, capX(b1) - capX(b0), PH + 30); pill(x, 'sweet spot', capX(bm), yU(capX(bm), t) - 96, C.summary, 23); x.restore(); }
-  // one curve per kind of request
-  TYPES.forEach(ty => {
-    const dd = E.io2(inv(ty.t, ty.t + 0.8, t)); if (dd <= 0 || fadeAll <= 0) return;
-    const on = act === ty, pts = []; for (let X = PX0; X <= PX1; X += 4) pts.push([X, relY(ty.key, X)]);
-    x.save(); x.globalAlpha = fadeAll; x.beginPath(); x.rect(PX0, PTOP - 60, (PX1 - PX0) * dd, PH + 60); x.clip();
-    polyline(x, pts, ty.color, on ? 5 : 2.5, on ? 1 : 0.28); x.restore();
-    if (on) {
-      const [b0, b1, bm] = BANDS[ty.key], k = E.out3(inv(ty.t + 0.5, ty.t + 1.0, t));
-      x.save(); x.globalAlpha = k * fadeAll; x.fillStyle = 'rgba(255,255,255,0.06)'; x.fillRect(capX(b0), PTOP - 30, capX(b1) - capX(b0), PH + 30);
-      label(x, ty.name, PX1 + 18, relY(ty.key, PX1) + 8, ty.color, 23, 'left', 600); x.restore();
-    }
+  // one curve per kind of request, on its own dollar scale
+  TYPES.forEach((ty, ti) => {
+    const t1 = TYPES[ti + 1]?.t ?? T.S, wa = E.out3(inv(ty.t, ty.t + 0.3, t)) * (1 - E.io2(inv(t1 - 0.05, t1 + 0.3, t))) * fadeAll;
+    if (wa <= 0) return;
+    const dd = E.io2(inv(ty.t, ty.t + 0.8, t)), pts = []; for (let X = PX0; X <= PX1; X += 4) pts.push([X, relY(ty.key, X)]);
+    const [b0, b1, bm] = BANDS[ty.key], k = E.out3(inv(ty.t + 0.5, ty.t + 1.0, t));
+    x.save(); x.globalAlpha = wa * k; x.fillStyle = 'rgba(71,177,129,0.13)'; x.fillRect(capX(b0), PTOP - 30, capX(b1) - capX(b0), PH + 30); x.restore();
+    x.save(); x.globalAlpha = wa; x.beginPath(); x.rect(PX0, PTOP - 60, (PX1 - PX0) * dd, PH + 60); x.clip();
+    polyline(x, pts, ty.color, 5, 1); x.restore();
+    x.save(); x.globalAlpha = wa * k;
+    const mx = capX(bm), my = relY(ty.key, mx);
+    x.fillStyle = ty.color; x.beginPath(); x.arc(mx, my, 8, 0, Math.PI * 2); x.fill();
+    text(x, 'best ' + money(MINS[ty.key], 0), mx, my + 46, F.mono(22, 600), ty.color, 'center');
+    label(x, ty.name, PX1 + 18, relY(ty.key, PX1) + 8, ty.color, 23, 'left', 600);
+    x.restore();
   });
   // summary: where to compact, by kind of work
   if (ks > 0) {
@@ -332,6 +356,7 @@ function drawU(x, t) {
 export const film = {
   duration: DURATION,
   draw(x, t) {
+    REQMAX = lerp(0.3, 1.0, zoomReq(t));
     const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#171716'); g.addColorStop(1, '#0e0e0d'); x.fillStyle = g; x.fillRect(0, 0, W, H);
     axes(x, t);
     drawLines(x, t);
