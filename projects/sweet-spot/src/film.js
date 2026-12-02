@@ -5,6 +5,7 @@ import { W, H, C, F, E, clamp, lerp, inv, rr, text } from './core.js';
 import { clawd, blinkAt } from './clawd.js';
 import { simulate, WORKFLOWS, curve } from './model.js';
 import { slideTrack } from './physics.js';
+import { ICONS, iconGauge } from './icons.js';
 
 const S = WORKFLOWS.small, LW = S.laneWork;
 const USD = 4e-6, usd = u => u * USD;
@@ -41,30 +42,32 @@ const [L967, L400, L120] = LINES;
 const N = L967.req.length;
 
 // ---------------------------------------------------------------- timeline
-const T = { A: 0.6, Ad: [1.2, 8.6], B: 10.0, Bd: [10.6, 17.0], C: 19.0, Cd: [19.8, 27.0], D: 29.0, Dd: [29.6, 33.6], E: 36.0, F: 44.0, G: 56.0, S: 76.0, H: 83.0, end: 89.5 };
+const T = { A: 0.6, Ad: [1.2, 8.6], M: 10.0, B: 23.0, Bd: [23.6, 30.0], C: 32.0, Cd: [32.8, 40.0], D: 42.0, Dd: [42.6, 46.6], E: 49.0, F: 57.0, G: 69.0, S: 89.0, H: 96.0, end: 102.5 };
 export const TIMES = T;
 export const DURATION = T.end;
 const A_STOP = L967.spikes[0].i - 4; // beat A stops just before the first (old default) compaction
-// kinds of requests, shown one at a time on the relative axis (measured mix first)
+// kinds of requests, shown one at a time (measured mix first)
 const TYPES = [
-  { key: 'steps', name: 'small tool steps', color: '#f0b268', t: 58.6, sub: 'Mostly small tool steps (reads, edits, commands)' },
-  { key: 'big', name: 'big tool outputs', color: '#86aaff', t: 62.1, sub: 'Big tool outputs (screenshots, logs, big files)' },
-  { key: 'replies', name: 'long replies', color: '#c59cf0', t: 65.6, sub: 'Long replies cost the same at any size, so the curve is flat' },
-  { key: 'breaks', name: 'frequent breaks', color: '#f07a6e', t: 69.1, sub: 'Frequent breaks: the cache expires and everything is rewritten' },
-  { key: 'short', name: 'subagents, short sessions', color: C.summary, t: 72.6, sub: 'Subagents and fresh sessions stay small' },
-];
+  { key: 'steps', name: 'small tool steps', color: '#f0b268', sub: 'Mostly small tool steps (reads, edits, commands)' },
+  { key: 'big', name: 'big tool outputs', color: '#86aaff', sub: 'Big tool outputs (screenshots, logs, big files)' },
+  { key: 'replies', name: 'long replies', color: '#c59cf0', sub: 'Long replies cost the same at any size, so the curve is flat' },
+  { key: 'breaks', name: 'frequent breaks', color: '#f07a6e', sub: 'Frequent breaks: the cache expires and everything is rewritten' },
+  { key: 'short', name: 'subagents, short sessions', color: C.summary, sub: 'Subagents and fresh sessions stay small' },
+].map((ty, i) => ({ ...ty, t: T.G + 2.6 + i * 3.5 }));
 const rng = k => (k === 'short' ? `anything above ${kfmt(BANDS.short[0])}` : `${kfmt(BANDS[k][0])}–${kfmt(BANDS[k][1])}`);
+const G9 = { cap: 967000, color: '#d9d6cc' }, G4 = { cap: 400000, color: C.claude }, G1 = { cap: 120000, color: '#86aaff' };
 const TITLES = [
-  { t0: 0.6, t1: 9.8, title: 'Every request re-reads the whole conversation.', subs: [[2.8, 'Cached reads are 95% cheaper, but you pay for them again on every request.']] },
-  { t0: 10.0, t1: 18.8, title: 'Auto-compact swaps it for a short summary.', subs: [[11.2, 'Each compaction costs about $0.80–0.95 and ~100 s, then requests start cheap again.']] },
-  { t0: 19.0, t1: 28.8, title: 'Compact at 400k, and you skip the most expensive requests.', subs: [[20.6, 'The green area is what you save.']] },
-  { t0: 29.0, t1: 35.8, title: 'Compact too early, and the compactions take over.', subs: [[30.2, `120k compacts ${L120.spikes.length} times for the same work.`]] },
-  { t0: 36.0, t1: 39.4, title: 'Add it all up.', subs: [[36.5, 'Total spent on the same work: 2M tokens, ~800 requests.']] },
-  { t0: 39.6, t1: 43.8, title: 'The middle setting spends the least.', subs: [[40.4, 'Too late or too early, both cost more.']] },
-  { t0: 44.0, t1: 55.8, title: 'Try every setting, and the totals form a U.', subs: [[49.6, 'The bottom of the U is the sweet spot.']] },
-  { t0: 56.0, t1: 75.8, title: 'The sweet spot moves with the kind of requests you make.', subs: [[56.8, `My own mix of requests: ${rng('small')}.`], ...TYPES.map(ty => [ty.t, `${ty.sub}: ${rng(ty.key)}.`])] },
-  { t0: 76.0, t1: 82.8, title: 'Where to compact, by kind of work.', subs: [[77.0, 'Modelled on 66,900 requests from my own Claude Code sessions.']] },
-  { t0: 83.0, t1: 89.5, title: 'Find your sweet spot.', subs: [[84.0, 'For most long sessions, the new 400k default is close.']], big: true },
+  { t0: T.A, t1: T.M - 0.2, icon: G9, title: 'Every request re-reads the whole conversation.', subs: [[T.A + 2.2, 'Cached reads are 95% cheaper, but you pay for them again on every request.']] },
+  { t0: T.M, t1: T.B - 0.2, title: 'How each request is priced.', subs: [[T.M + 0.6, 'Opus 5.5, per million tokens: cached $0.20 · new $8 · output $20.']] },
+  { t0: T.B, t1: T.C - 0.2, icon: G9, title: 'Auto-compact swaps it for a short summary.', subs: [[T.B + 1.2, 'Each compaction costs about $0.80–0.95 and ~100 s, then requests start cheap again.']] },
+  { t0: T.C, t1: T.D - 0.2, icon: G4, title: 'Compact at 400k, and you skip the most expensive requests.', subs: [[T.C + 1.6, 'The green area is what you save.']] },
+  { t0: T.D, t1: T.E - 0.2, icon: G1, title: 'Compact too early, and the compactions take over.', subs: [[T.D + 1.2, `120k compacts ${L120.spikes.length} times for the same work.`]] },
+  { t0: T.E, t1: T.E + 3.4, title: 'Add it all up.', subs: [[T.E + 0.5, 'Total spent on the same work: 2M tokens, ~800 requests.']] },
+  { t0: T.E + 3.6, t1: T.F - 0.2, icon: G4, title: 'The middle setting spends the least.', subs: [[T.E + 4.4, 'Too late or too early, both cost more.']] },
+  { t0: T.F, t1: T.G - 0.2, title: 'Try every setting, and the totals form a U.', subs: [[T.F + 5.6, 'The bottom of the U is the sweet spot.']] },
+  { t0: T.G, t1: T.S - 0.2, typed: true, title: 'The sweet spot moves with the kind of requests you make.', subs: [[T.G + 0.8, `My own mix of requests: ${rng('small')}.`], ...TYPES.map(ty => [ty.t, `${ty.sub}: ${rng(ty.key)}.`])] },
+  { t0: T.S, t1: T.H - 0.2, title: 'Where to compact, by kind of work.', subs: [[T.S + 1.0, 'Modelled on 66,900 requests from my own Claude Code sessions.']] },
+  { t0: T.H, t1: T.end, title: 'Find your sweet spot.', subs: [[T.H + 1.0, 'For most long sessions, the new 400k default is close.']], big: true },
 ];
 TITLES.forEach(tt => ev(tt.t0, 'msg'));
 
@@ -165,7 +168,10 @@ function titles(x, t) {
     const a = Math.min(E.out3(inv(tt.t0, tt.t0 + 0.35, t)), 1 - E.in2(inv(tt.t1 - 0.35, tt.t1, t)));
     x.save(); x.globalAlpha = a; x.translate(0, (1 - a) * 10);
     const size = tt.big ? 64 : 46;
-    clawd(x, PX0 - 60, 120, 2.6, { shadow: false, blink: blinkAt(t, 3) });
+    const at = tt.typed ? activeType(t) : null;
+    if (at) ICONS[at.key](x, PX0 - 80, 108, 44, at.color);
+    else if (tt.icon) iconGauge(x, PX0 - 92, 110, 56, tt.icon.color, tt.icon.cap / 1e6);
+    else clawd(x, PX0 - 70, 120, 2.6, { shadow: false, blink: blinkAt(t, 3) });
     text(x, tt.title.slice(0, Math.floor((t - tt.t0) * 70)), PX0 - 20, 124, F.sans(size, 600), '#f2f0e8');
     let sub = null; for (const [st, s] of tt.subs) if (t >= st) sub = [st, s];
     if (sub) { x.globalAlpha = a * E.out3(inv(sub[0], sub[0] + 0.3, t)); text(x, sub[1].slice(0, Math.floor((t - sub[0]) * 70)), PX0 - 20, 124 + (tt.big ? 66 : 56), F.sans(30), C.text2); }
@@ -189,8 +195,8 @@ function drawLines(x, t) {
     if (li > 220) {
       x.save(); x.globalAlpha = bandA * E.out3(inv(4.4, 5.2, t));
       const lx = xReq(li * 0.62), i = Math.floor(li * 0.62);
-      label(x, 're-reading the context (cached)', lx, (yReq(L967.nw[i]) + yReq(L967.req[i])) / 2 + 8, '#e2e0d8', 23, 'center', 600);
-      label(x, 'new tokens + the reply', lx, (yReq(L967.nw[i]) + PBASE) / 2 + 8, '#d3defc', 23, 'center', 600);
+      label(x, 'cached re-read', lx, (yReq(L967.nw[i]) + yReq(L967.req[i])) / 2 + 8, '#e2e0d8', 23, 'center', 600);
+      label(x, 'new + reply', lx, (yReq(L967.nw[i]) + PBASE) / 2 + 8, '#d3defc', 23, 'center', 600);
       x.restore();
     }
   }
@@ -208,21 +214,29 @@ function drawLines(x, t) {
     if (l === L967 && t > T.C && t < T.E) a *= 1 - 0.55 * E.io2(inv(T.C, T.C + 0.8, t));
     if (l === L400 && t > T.D && t < T.E) a *= 1 - 0.45 * E.io2(inv(T.D, T.D + 0.8, t));
     if (t > T.E) a = fadeU;
-    const sa = a * (1 - kc) * (l !== L120 ? 1 - 0.75 * E.io2(inv(T.D, T.D + 0.6, t)) : 1);
+    // soft fill under the line being drawn
+    const fillA = l === L400 ? E.out3(inv(T.Cd[0], T.Cd[0] + 0.6, t)) * (1 - E.io2(inv(T.D, T.D + 0.6, t))) : l === L120 ? E.out3(inv(T.Dd[0], T.Dd[0] + 0.6, t)) * (1 - E.io2(inv(T.E, T.E + 0.6, t))) : 0;
+    if (fillA > 0) {
+      const pts = linePts(l, t, p), gr = x.createLinearGradient(0, PTOP, 0, PBASE); gr.addColorStop(0, tint(l.color, 0.22)); gr.addColorStop(1, tint(l.color, 0.03));
+      x.save(); x.globalAlpha = fillA * a; x.beginPath(); x.moveTo(pts[0][0], PBASE); pts.forEach(([X, Y]) => x.lineTo(X, Y)); x.lineTo(pts[pts.length - 1][0], PBASE); x.closePath(); x.fillStyle = gr; x.fill(); x.restore();
+    }
+    // compactions: a sharp peak rising out of the line to the compaction's real cost
+    const sa = a * (1 - kc) * (l !== L120 ? 1 - 0.7 * E.io2(inv(T.D, T.D + 0.6, t)) : 1);
     if (sa > 0) {
-      x.save(); x.globalAlpha = sa;
-      const labA = l !== L120 ? 1 - E.io2(inv(T.D, T.D + 0.5, t)) : 1;
+      const labA = l !== L120 ? 1 - E.io2(inv(T.D, T.D + 0.5, t)) : 1, hw = l === L120 ? 4.5 : 12;
       l.spikes.forEach((s, j) => {
         if (s.i > p) return;
-        const g = E.out3(inv(l.spikeT[j], l.spikeT[j] + 0.35, t));
-        const X = xReq(s.i), w = l === L120 ? 5 : 14, top = Math.max(PTOP - 30, PBASE - (PBASE - yReq(s.u)) * g);
-        x.fillStyle = tint(l.color, l === L120 ? 0.35 : 0.24); x.fillRect(X - w / 2, top, w, PBASE - top);
-        if (l !== L120) { x.strokeStyle = l.color; x.lineWidth = 1.6; x.strokeRect(X - w / 2 + 0.8, top + 0.8, w - 1.6, PBASE - top - 0.8); }
-        x.fillStyle = l.color; x.fillRect(X - w / 2, top, w, 3);
-        if (l !== L120) { x.save(); x.globalAlpha *= g * labA; text(x, money(s.u), X, top - 12, F.mono(20, 600), l.color, 'center'); x.restore(); }
-        else if (j === 0) { x.save(); x.globalAlpha *= g; text(x, `${money(s.u)} each, ${L120.spikes.length} times`, X + 4, top - 14, F.mono(21, 600), l.color); x.restore(); }
+        const g = E.out3(inv(l.spikeT[j], l.spikeT[j] + 0.4, t));
+        const X = xReq(s.i), yl = yReq(l.req[Math.max(0, s.i - 1)]), yr = yReq(l.req[s.i]), ya = lerp(Math.min(yl, yr), yReq(s.u), g);
+        x.save(); x.globalAlpha = sa;
+        const gr = x.createLinearGradient(0, ya, 0, Math.max(yl, yr)); gr.addColorStop(0, tint(l.color, 0.75)); gr.addColorStop(1, tint(l.color, 0.12));
+        x.beginPath(); x.moveTo(X - hw, yl); x.quadraticCurveTo(X - hw * 0.15, (yl + ya) / 2 + (yl - ya) * 0.18, X, ya); x.quadraticCurveTo(X + hw * 0.15, (yr + ya) / 2 + (yr - ya) * 0.18, X + hw, yr); x.closePath();
+        x.fillStyle = gr; x.fill(); x.strokeStyle = l.color; x.lineWidth = l === L120 ? 1.2 : 2; x.lineJoin = 'round'; x.stroke();
+        if (l !== L120 || j === 0) { x.fillStyle = l.color; x.beginPath(); x.arc(X, ya, l === L120 ? 3 : 5, 0, Math.PI * 2); x.fill(); }
+        x.restore();
+        if (l !== L120) { x.save(); x.globalAlpha = sa * g * labA; pill(x, money(s.u), X, ya - 18, l.color, 19); x.restore(); }
+        else if (j === 0) { x.save(); x.globalAlpha = sa * g; pill(x, `${money(s.u)} each, ${L120.spikes.length} times`, X + 120, ya - 18, l.color, 19); x.restore(); }
       });
-      x.restore();
     }
     polyline(x, linePts(l, t, p), l.color, l === L400 ? 4.5 : 3.5, a);
   });
@@ -232,14 +246,15 @@ function drawLines(x, t) {
   ends.forEach(({ l, y, a }) => {
     if (a <= 0) return;
     x.save(); x.globalAlpha = a * (l === L967 && t > T.C && t < T.E ? 0.6 : 1);
-    label(x, l.name, PX1 + 18, y + 8, l.color, 22, 'left', 600);
+    iconGauge(x, PX1 + 44, y + 1, 34, l.color, l.cap / 1e6);
+    label(x, l.name, PX1 + 74, y + 8, l.color, 22, 'left', 600);
     const ma = E.out3(inv(T.E + 2.0, T.E + 2.8, t));
-    if (ma > 0) { x.globalAlpha *= ma; text(x, '$' + usd(l.final).toFixed(0), PX1 + 18, y + 44, F.mono(30, 600), l.color); }
+    if (ma > 0) { x.globalAlpha *= ma; text(x, '$' + usd(l.final).toFixed(0), PX1 + 74, y + 44, F.mono(30, 600), l.color); }
     x.restore();
   });
-  const ht = Math.sin(Math.PI * inv(T.Ad[1] - 0.2, T.B + 1.0, t));
+  const ht = Math.sin(Math.PI * inv(T.Ad[1] - 0.2, T.M + 0.8, t));
   if (ht > 0) { const i = A_STOP, ctx = L967.r.turns[i].ctx0; x.save(); x.globalAlpha = ht; pill(x, `${Math.round(ctx / 1000)}k of context → ${money(L967.req[i])} per request`, xReq(i) - 60, yReq(L967.req[i]) - 76, '#d9d6cc', 22); x.restore(); }
-  const wa = E.out3(inv(39.6, 40.4, t)) * fadeU;
+  const wa = E.out3(inv(T.E + 3.6, T.E + 4.4, t)) * fadeU;
   if (wa > 0) { x.save(); x.globalAlpha = wa; const y = yCum(L400.cum[N - 1]); x.strokeStyle = C.summary; x.lineWidth = 2; x.setLineDash([6, 6]); x.beginPath(); x.moveTo(PX0, y); x.lineTo(PX1, y); x.stroke(); x.setLineDash([]); x.restore(); }
 }
 
@@ -256,7 +271,7 @@ function lineClawd(x, t) {
   let hop = 0; for (const st of l.spikeT) { const k = inv(st - 0.05, st + 0.3, t); if (k > 0 && k < 1) hop = Math.max(hop, Math.sin(Math.PI * k) * (l === L120 ? 20 : 64)); }
   const moving = (t > T.Ad[0] && t < T.Ad[1]) || (t > T.Bd[0] && t < T.Bd[1]) || (t > T.Cd[0] && t < T.Cd[1]) || (t > T.Dd[0] && t < T.Dd[1]);
   if (t >= T.E) { X = xReq(N - 1); Y = lerp(headY(L400, t, N - 1), yCum(L400.cum[N - 1]), kCum(t)); }
-  clawd(x, X, Y - 3 - jump - hop, 4.2, { tilt: jump || t >= T.E ? 0 : Math.atan(slope) * 0.8, walk: moving ? 1 : 0, phase: t * 7, armsUp: jump || hop > 10 ? 1 : 0, blink: blinkAt(t, 1), happy: t > 40 ? 1 : 0, alpha: 1 - E.io2(inv(T.F, T.F + 0.6, t)) });
+  clawd(x, X, Y - 3 - jump - hop, 4.2, { tilt: jump || t >= T.E ? 0 : Math.atan(slope) * 0.8, walk: moving ? 1 : 0, phase: t * 7, armsUp: jump || hop > 10 ? 1 : 0, blink: blinkAt(t, 1), happy: t > T.E + 4 ? 1 : 0, alpha: 1 - E.io2(inv(T.F, T.F + 0.6, t)) });
 }
 
 // ---------------------------------------------------------------- beats F-G: the U, then one curve per kind of request
@@ -308,7 +323,8 @@ function drawU(x, t) {
     const mx = capX(bm), my = relY(ty.key, mx);
     x.fillStyle = ty.color; x.beginPath(); x.arc(mx, my, 8, 0, Math.PI * 2); x.fill();
     text(x, 'best ' + money(MINS[ty.key], 0), mx, my + 46, F.mono(22, 600), ty.color, 'center');
-    label(x, ty.name, PX1 + 18, relY(ty.key, PX1) + 8, ty.color, 23, 'left', 600);
+    ICONS[ty.key](x, PX1 + 40, relY(ty.key, PX1), 30, ty.color);
+    label(x, ty.name, PX1 + 66, relY(ty.key, PX1) + 8, ty.color, 23, 'left', 600);
     x.restore();
   });
   // summary: where to compact, by kind of work
@@ -325,7 +341,8 @@ function drawU(x, t) {
       const k = E.out3(inv(T.S + 0.4 + i * 0.18, T.S + 1.0 + i * 0.18, t)); if (k <= 0) return;
       const [b0, b1, bm] = BANDS[r.key], y = rowY(i), x0 = capX(b0), x1 = capX(b1);
       x.save(); x.globalAlpha *= k;
-      text(x, r.name, PX0 + 16, y - 14, F.sans(22, 600), r.color);
+      ICONS[r.key](x, PX0 + 32, y - 22, 28, r.color);
+      text(x, r.name, PX0 + 58, y - 14, F.sans(22, 600), r.color);
       rr(x, x0, y, Math.max(16, (x1 - x0) * k), 22, 11); x.fillStyle = r.color; x.globalAlpha *= 0.85; x.fill();
       if (r.key === 'short') { x.beginPath(); x.moveTo(x1 + 6, y - 2); x.lineTo(x1 + 22, y + 11); x.lineTo(x1 + 6, y + 24); x.fill(); }
       x.globalAlpha = k * ks; text(x, rng(r.key), Math.min(x1, PX1) + (r.key === 'short' ? 34 : 14), y + 18, F.mono(19), C.text2);
@@ -353,15 +370,68 @@ function drawU(x, t) {
   }
 }
 
+// ---------------------------------------------------------------- the pricing sequence
+const R0 = L967.r.turns[A_STOP], CP = L967.r.turns[L967.spikes[0].i].compact;
+const kt = n => Math.round(n / 1000) + 'k';
+const MATH = [
+  { y: 352, head: `One request at ${kt(R0.ctx0)} of context`, rows: [
+    [R0.ctx0, '#9a9891', `${kt(R0.ctx0)} context`, '$0.20 / M', 'cached', R0.read],
+    [R0.add, C.neu, `${(R0.add / 1000).toFixed(1)}k new`, '$8 / M', 'new, written to cache', R0.write],
+    [S.out, C.amber, `${(S.out / 1000).toFixed(1)}k reply`, '$20 / M', 'output', R0.outc],
+  ], total: R0.read + R0.write + R0.outc, unit: 'per request' },
+  { y: 652, head: `One compaction at ${kt(CP.from)}`, rows: [
+    [CP.from, '#9a9891', `${kt(CP.from)} context`, '$0.20 / M', 'read once more to summarise', CP.read],
+    [S.summary, C.amber, `${S.summary / 1000}k summary`, '$20 / M', 'written as output', CP.out],
+    [S.summary + S.attach, C.neu, `${(S.summary + S.attach) / 1000}k summary + files`, '$8 / M', 'cached again', CP.write],
+  ], total: CP.cost, unit: 'per compaction, plus ~100 s' },
+];
+MATH.forEach((g, gi) => { const t0 = T.M + 0.6 + gi * 5.6; g.rows.forEach((_, ri) => { ev(t0 + 0.4 + ri * 1.0, 'pop'); }); ev(t0 + 3.6, 'stamp'); g.t0 = t0; });
+function drawMath(x, t) {
+  const fade = 1 - E.io2(inv(T.B - 0.9, T.B - 0.2, t)); if (fade <= 0) return;
+  const BX = 300, BW = 560, PCX = 1010, RX = 1600;
+  MATH.forEach((g, gi) => {
+    const ga = E.out3(inv(g.t0, g.t0 + 0.4, t)) * fade; if (ga <= 0) return;
+    x.save(); x.globalAlpha = ga;
+    if (gi === 0) clawd(x, BX - 34, g.y + 2, 2.6, { shadow: false }); else iconGauge(x, BX - 36, g.y - 10, 34, '#d9d6cc', CP.from / 1e6);
+    text(x, g.head, BX, g.y, F.sans(30, 600), '#f2f0e8');
+    g.rows.forEach(([tok, col, lab, price, why, cost], ri) => {
+      const t0 = g.t0 + 0.4 + ri * 1.0, k = E.out3(inv(t0, t0 + 0.5, t)); if (k <= 0) return;
+      const y = g.y + 58 + ri * 56, w = Math.max(8, (tok / 967000) * BW) * k;
+      x.save(); x.globalAlpha = ga * clamp(k * 3);
+      rr(x, BX, y - 22, w, 32, 6); x.fillStyle = col; x.fill();
+      const inside = w > 230;
+      text(x, lab, inside ? BX + 14 : BX + w + 14, y + 2, F.sans(22, 600), inside ? '#141413' : '#e6e3da');
+      const pk = E.back(clamp(inv(t0 + 0.35, t0 + 0.65, t)), 1.4);
+      if (pk > 0) { x.globalAlpha = ga * clamp(pk); text(x, '×  ' + price, PCX, y + 2, F.mono(25, 600), '#f2f0e8'); text(x, why, PCX + 200, y + 2, F.sans(20), C.text3); }
+      const rk = inv(t0 + 0.6, t0 + 1.0, t);
+      if (rk > 0) { x.globalAlpha = ga * clamp(rk * 2); text(x, '= ' + money(cost * E.out2(rk), 2), RX, y + 2, F.mono(26, 600), col === '#9a9891' ? '#e6e3da' : col, 'right'); }
+      x.restore();
+    });
+    const tk = inv(g.t0 + 3.5, g.t0 + 4.0, t);
+    if (tk > 0) {
+      const y = g.y + 58 + 3 * 56 + 6;
+      x.fillStyle = '#4a4943'; x.fillRect(RX - 420 * E.out3(tk), y - 34, 420 * E.out3(tk), 2);
+      x.globalAlpha = ga * clamp(tk * 2);
+      text(x, money(g.total, 2), RX, y + 4, F.mono(34, 700), gi === 0 ? '#f2f0e8' : C.amber, 'right');
+      text(x, g.unit, RX - 130, y + 2, F.sans(21), C.text2, 'right');
+    }
+    x.restore();
+  });
+}
+
+let LAYER = null;
 export const film = {
   duration: DURATION,
   draw(x, t) {
     REQMAX = lerp(0.3, 1.0, zoomReq(t));
     const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#171716'); g.addColorStop(1, '#0e0e0d'); x.fillStyle = g; x.fillRect(0, 0, W, H);
-    axes(x, t);
-    drawLines(x, t);
-    drawU(x, t);
-    lineClawd(x, t);
+    const dim = E.io2(inv(T.M, T.M + 0.6, t)) * (1 - E.io2(inv(T.B - 0.9, T.B - 0.2, t)));
+    if (dim > 0) {
+      LAYER ??= new OffscreenCanvas(W, H); const g2 = LAYER.getContext('2d'); g2.setTransform(1, 0, 0, 1, 0, 0); g2.clearRect(0, 0, W, H);
+      axes(g2, t); drawLines(g2, t); lineClawd(g2, t);
+      x.save(); x.globalAlpha = 1 - 0.86 * dim; x.drawImage(LAYER, 0, 0); x.restore();
+      drawMath(x, t);
+    } else { axes(x, t); drawLines(x, t); drawU(x, t); lineClawd(x, t); }
     titles(x, t);
     const f = Math.max(1 - inv(0, 0.6, t), inv(T.end - 1.0, T.end, t));
     if (f > 0) { x.fillStyle = `rgba(0,0,0,${f})`; x.fillRect(0, 0, W, H); }
