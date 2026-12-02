@@ -346,8 +346,9 @@ function drawU(x, t) {
       const k = E.out3(inv(T.S + 0.4 + i * 0.18, T.S + 1.0 + i * 0.18, t)); if (k <= 0) return;
       const [b0, b1, bm] = BANDS[r.key], y = rowY(i), x0 = capX(b0), x1 = capX(b1);
       x.save(); x.globalAlpha *= k;
-      ICONS[r.key](x, PX0 + 32, y - 22, 28, r.color);
-      text(x, r.name, PX0 + 58, y - 14, F.sans(22, 600), r.color);
+      if (i % 2 === 0) { x.save(); x.globalAlpha *= 0.5; x.fillStyle = 'rgba(255,255,255,0.045)'; x.fillRect(PX0 + 4, y - 27, PX1 - PX0 - 4, 76); x.restore(); }
+      ICONS[r.key](x, PX0 + 32, y + 11, 28, r.color);
+      text(x, r.name, PX0 + 58, y + 19, F.sans(22, 600), r.color);
       rr(x, x0, y, Math.max(16, (x1 - x0) * k), 22, 11); x.fillStyle = r.color; x.globalAlpha *= 0.85; x.fill();
       if (r.key === 'subagents') { x.beginPath(); x.moveTo(x1 + 6, y - 2); x.lineTo(x1 + 22, y + 11); x.lineTo(x1 + 6, y + 24); x.fill(); }
       x.globalAlpha = k * ks; text(x, rng(r.key), Math.min(x1, PX1) + (r.key === 'subagents' ? 34 : 14), y + 18, F.mono(19), C.text2);
