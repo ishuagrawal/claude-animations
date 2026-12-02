@@ -62,7 +62,7 @@ function findChrome() {
   return fallbacks.find(p => existsSync(p)) || 'google-chrome';
 }
 const chromePath = opt('chrome', findChrome());
-const NAME = opt('name', 'auto-compact-sweet-spot');
+const NAME = opt('name', 'auto-compact-cost');
 const CRF = String(opt('crf', 15));
 // Serve from the enclosing git repo (so shared assets like ../../refs resolve), else the project.
 function findRoot() {
