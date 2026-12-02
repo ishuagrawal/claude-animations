@@ -9,34 +9,37 @@ export const PRICE = { READ: 0.05, WRITE: 2, OUT: 5 };
 //   a compaction leaves a ~22k summary (11k-38k) and the next request is ~85k (51k-129k): base + summary
 //   + ~18k of re-attached files; the following requests refill faster for a while (re-reading files)
 //   a compaction takes ~100 s (68-204 s)
-// Request types (main thread): 88% of requests add <5k (mean 1.6k: Bash, Read, Edit); 12% add 5-20k (mean 8.4k:
-//   Write, big reads, screenshots, logs); 7% are long replies (>4k output, mean 8.5k); in sessions that reach 400k,
-//   one request in ~250 follows a break long enough for the 1-hour cache to expire and rewrites the whole context.
+// Request types, measured per request on the main thread (64,417 request-to-request steps; growth = context added
+// after a request, attributed to the tools that request called; output = that request's output tokens):
+//   shell commands 52.9% of requests, +2.2k, 1.32k out · reading files 18.6%, +3.3k, 0.42k out (89% contained an image)
+//   browser / computer / simulator 10.4%, +1.4k, 0.57k out · writing files 4.1%, +7.1k, 6.87k out
+// Cache rewrites in sessions that pass 400k (141 after a >55 min gap, 130 from edits, rewinds or tool changes,
+//   1 model switch): none in half of them, one per 182 requests at p75, one per 90 at p90.
+// Subagents (2,364 runs, 67% of all cost): start at ~66k, add 102k / 189k / 312k / 445k per run (p25/p50/p75/p90),
+//   +3.2k and ~0.95k output per request. Session setup: first request p50 47k, p90 86k.
 const MEASURED = { base: 47000, delta: 2500, out: 1300, summary: 22000, attach: 18000, reread: 15000 };
 const COMMON = { ...MEASURED, start1: 120000, work1: 760000, laneWork: 2000000 };
 export const WORKFLOWS = {
-  // one long session with the measured mix of requests
-  small: { ...COMMON },
-  // mostly small tool steps (Bash, Read, Edit)
-  steps: { ...COMMON, delta: 1600, out: 900 },
-  // mostly big tool outputs (screenshots, big files, logs)
-  big: { ...COMMON, delta: 10000, out: 1500 },
-  // mostly long replies (writing code or docs): big output, which also lands in context
-  replies: { ...COMMON, delta: 8500, out: 8500 },
-  // breaks longer than the cache lifetime (or a model switch): the whole context is rewritten at 2x
-  breaks: { ...COMMON, missEvery: 60 },
-  // the same work split into short sessions / subagents (~150k of work each)
-  short: { ...COMMON, session: 150000, handoff: 6000 },
+  small: { ...COMMON },                                    // my measured mix
+  shell: { ...COMMON, delta: 2200, out: 1320 },
+  read: { ...COMMON, delta: 3300, out: 420 },
+  browser: { ...COMMON, delta: 1400, out: 570 },
+  write: { ...COMMON, delta: 7100, out: 6870 },
+  breaks: { ...COMMON, missEvery: 90 },                    // my break-heaviest 10% of long sessions
+  subagents: { ...COMMON, base: 66000, delta: 3200, out: 950, runs: [102000, 189000, 312000, 445000] },
+  setup: { ...COMMON, base: 86000 },                       // my heaviest 10% of session setups
 };
 
 // Replays `work` tokens of new context through one agent with auto-compact at `cap`, one record per request.
-export function simulate({ cap, work, delta, out, base, summary, attach, reread, session = Infinity, handoff = 0, start = base, missEvery = 0 }) {
+export function simulate({ cap, work, delta, out, base, summary, attach, reread, session = Infinity, handoff = 0, start = base, missEvery = 0, runs = null }) {
   const { READ, WRITE, OUT } = PRICE;
-  let ctx = start, done = 0, total = 0, inSession = 0, debt = 0;
+  let ctx = start, done = 0, total = 0, inSession = 0, debt = 0, run = 0;
+  if (runs) session = runs[0];
   const turns = [];
   while (done < work) {
     let compact = null;
     if (inSession >= session) {
+      if (runs) { run++; session = runs[run % runs.length]; }
       total += handoff * WRITE; ctx = base + handoff; inSession = 0;
       compact = { kind: 'session', cost: handoff * WRITE, from: 0, to: ctx };
     } else if (ctx + delta > cap) {

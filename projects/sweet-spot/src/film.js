@@ -17,7 +17,6 @@ const ev = (t, k, v = 1) => EV.push({ t, k, v });
 // ---------------------------------------------------------------- data
 const reqCost = r => r.read + r.write + r.outc;
 const CURVES = Object.fromEntries(Object.entries(WORKFLOWS).map(([k, wf]) => [k, curve(wf, LW)]));
-{ const cs = [100000, 150000, 200000].map(sl => curve({ ...WORKFLOWS.short, session: sl }, LW)); CURVES.short = cs[0].map((p, i) => [p[0], (cs[0][i][1] + cs[1][i][1] + cs[2][i][1]) / 3]); }
 const curveAt = (cv, cap) => {
   const lc = Math.log(cap);
   for (let i = 1; i < cv.length; i++) if (Math.log(cv[i][0]) >= lc) { const a = cv[i - 1], b = cv[i], k = (lc - Math.log(a[0])) / (Math.log(b[0]) - Math.log(a[0])); return lerp(a[1], b[1], k); }
@@ -42,19 +41,22 @@ const [L967, L400, L120] = LINES;
 const N = L967.req.length;
 
 // ---------------------------------------------------------------- timeline
-const T = { A: 0.6, Ad: [1.2, 8.6], M: 10.0, B: 23.0, Bd: [23.6, 30.0], C: 32.0, Cd: [32.8, 40.0], D: 42.0, Dd: [42.6, 46.6], E: 49.0, F: 57.0, G: 69.0, S: 89.0, H: 96.0, end: 102.5 };
+const T = { A: 0.6, Ad: [1.2, 8.6], M: 10.0, B: 23.0, Bd: [23.6, 30.0], C: 32.0, Cd: [32.8, 40.0], D: 42.0, Dd: [42.6, 46.6], E: 49.0, F: 57.0, G: 69.0, S: 98.8, H: 106.4, end: 113.0 };
 export const TIMES = T;
 export const DURATION = T.end;
 const A_STOP = L967.spikes[0].i - 4; // beat A stops just before the first (old default) compaction
 // kinds of requests, shown one at a time (measured mix first)
+// kinds of request, each with parameters measured from my own sessions (see src/model.js)
 const TYPES = [
-  { key: 'steps', name: 'small tool steps', color: '#f0b268', sub: 'Mostly small tool steps (reads, edits, commands)' },
-  { key: 'big', name: 'big tool outputs', color: '#86aaff', sub: 'Big tool outputs (screenshots, logs, big files)' },
-  { key: 'replies', name: 'long replies', color: '#c59cf0', sub: 'Long replies cost the same at any size, so the curve is flat' },
-  { key: 'breaks', name: 'frequent breaks', color: '#f07a6e', sub: 'Frequent breaks: the cache expires and everything is rewritten' },
-  { key: 'short', name: 'subagents, short sessions', color: C.summary, sub: 'Subagents and fresh sessions stay small' },
-].map((ty, i) => ({ ...ty, t: T.G + 2.6 + i * 3.5 }));
-const rng = k => (k === 'short' ? `anything above ${kfmt(BANDS.short[0])}` : `${kfmt(BANDS[k][0])}–${kfmt(BANDS[k][1])}`);
+  { key: 'shell', name: 'shell commands', color: '#f0b268', stats: '53% of my requests · +2.2k context each', step: 2200 },
+  { key: 'read', name: 'reading files & images', color: '#86aaff', stats: '19% of my requests · +3.3k each · 89% include an image', step: 3300 },
+  { key: 'browser', name: 'browser & computer use', color: '#6fd0d6', stats: '10% of my requests (incl. simulator) · +1.4k each', step: 1400 },
+  { key: 'write', name: 'writing files', color: '#c59cf0', stats: '4% of my requests · +7.1k each · 6.9k of output', step: 7100 },
+  { key: 'breaks', name: 'breaks & cache resets', color: '#f07a6e', stats: 'whole context rewritten once per 90 requests (my busiest 10%)', step: 2500 },
+  { key: 'subagents', name: 'subagents', color: C.summary, stats: '67% of my total cost · start at 66k · median run adds 189k', step: 3200 },
+  { key: 'setup', name: 'heavy setup', color: '#e8d27a', stats: 'my heaviest 10% start at 86k before any work (median 47k)', step: 2500 },
+].map((ty, i) => ({ ...ty, t: T.G + 2.6 + i * 3.7 }));
+const rng = k => (k === 'subagents' ? `anything above ${kfmt(BANDS.subagents[0])}` : `${kfmt(BANDS[k][0])}–${kfmt(BANDS[k][1])}`);
 const G9 = { cap: 967000, color: '#d9d6cc' }, G4 = { cap: 400000, color: C.claude }, G1 = { cap: 120000, color: '#86aaff' };
 const TITLES = [
   { t0: T.A, t1: T.M - 0.2, icon: G9, title: 'Every request re-reads the whole conversation.', subs: [[T.A + 2.2, 'Cached reads are 95% cheaper, but you pay for them again on every request.']] },
@@ -65,7 +67,7 @@ const TITLES = [
   { t0: T.E, t1: T.E + 3.4, title: 'Add it all up.', subs: [[T.E + 0.5, 'Total spent on the same work: 2M tokens, ~800 requests.']] },
   { t0: T.E + 3.6, t1: T.F - 0.2, icon: G4, title: 'The middle setting spends the least.', subs: [[T.E + 4.4, 'Too late or too early, both cost more.']] },
   { t0: T.F, t1: T.G - 0.2, title: 'Try every setting, and the totals form a U.', subs: [[T.F + 5.6, 'The bottom of the U is the sweet spot.']] },
-  { t0: T.G, t1: T.S - 0.2, typed: true, title: 'The sweet spot moves with the kind of requests you make.', subs: [[T.G + 0.8, `My own mix of requests: ${rng('small')}.`], ...TYPES.map(ty => [ty.t, `${ty.sub}: ${rng(ty.key)}.`])] },
+  { t0: T.G, t1: T.S - 0.2, typed: true, title: 'Where the sweet spot sits, by kind of request.', subs: [[T.G + 0.8, `My own mix of requests: compact around ${rng('small')}.`], ...TYPES.map(ty => [ty.t, ty.key === 'subagents' ? `Subagents: keep it above ${kfmt(BANDS.subagents[0])}.` : `${ty.name[0].toUpperCase() + ty.name.slice(1)}: compact around ${rng(ty.key)}.`])] },
   { t0: T.S, t1: T.H - 0.2, title: 'Where to compact, by kind of work.', subs: [[T.S + 1.0, 'Modelled on 66,900 requests from my own Claude Code sessions.']] },
   { t0: T.H, t1: T.end, title: 'Find your sweet spot.', subs: [[T.H + 1.0, 'For most long sessions, the new 400k default is close.']], big: true },
 ];
@@ -282,7 +284,7 @@ const kSum = t => E.io3(inv(T.S, T.S + 1.0, t));
 TYPES.forEach(ty => { ev(ty.t, 'draw'); ev(ty.t + 0.2, 'hop'); });
 ev(T.S + 0.2, 'morph'); ev(T.H + 0.6, 'chime');
 const ROWS = [{ key: 'small', name: 'my own mix', color: C.claude }, ...TYPES.map(ty => ({ key: ty.key, name: ty.name, color: ty.color }))];
-const rowY = i => PTOP + 40 + i * 96;
+const rowY = i => PTOP + 30 + i * 76;
 function drawU(x, t) {
   if (t < T.F) return;
   const ku = kU(t), kr = kRel(t), act = activeType(t), ks = kSum(t);
@@ -328,6 +330,8 @@ function drawU(x, t) {
     label(x, ty.name, PX1 + 66, relY(ty.key, PX1) + 8, ty.color, 23, 'left', 600);
     x.restore();
   });
+  // what this kind of work looks like, with its measured numbers
+  { const ty = activeType(t); if (ty && fadeAll > 0) fingerprint(x, ty, t, E.out3(inv(ty.t, ty.t + 0.4, t)) * fadeAll); }
   // summary: where to compact, by kind of work
   if (ks > 0) {
     x.save();
@@ -345,8 +349,8 @@ function drawU(x, t) {
       ICONS[r.key](x, PX0 + 32, y - 22, 28, r.color);
       text(x, r.name, PX0 + 58, y - 14, F.sans(22, 600), r.color);
       rr(x, x0, y, Math.max(16, (x1 - x0) * k), 22, 11); x.fillStyle = r.color; x.globalAlpha *= 0.85; x.fill();
-      if (r.key === 'short') { x.beginPath(); x.moveTo(x1 + 6, y - 2); x.lineTo(x1 + 22, y + 11); x.lineTo(x1 + 6, y + 24); x.fill(); }
-      x.globalAlpha = k * ks; text(x, rng(r.key), Math.min(x1, PX1) + (r.key === 'short' ? 34 : 14), y + 18, F.mono(19), C.text2);
+      if (r.key === 'subagents') { x.beginPath(); x.moveTo(x1 + 6, y - 2); x.lineTo(x1 + 22, y + 11); x.lineTo(x1 + 6, y + 24); x.fill(); }
+      x.globalAlpha = k * ks; text(x, rng(r.key), Math.min(x1, PX1) + (r.key === 'subagents' ? 34 : 14), y + 18, F.mono(19), C.text2);
       x.restore();
     });
     x.restore();
@@ -358,7 +362,7 @@ function drawU(x, t) {
       const s = TRACK.at(t), sp = Math.abs(s.vx); X = s.x; Y = s.y; tilt = s.air ? 0 : Math.atan(s.slope); walk = sp > 25 ? clamp(sp / 300) : 0; armsUp = s.air ? 1 : clamp(sp / 500); happy = sp < 25 && t > DROP + 4 ? 1 : 0;
       if (TRACK.landT && t > TRACK.landT) squash = 0.35 * (1 - inv(TRACK.landT, TRACK.landT + 0.25, t));
     } else {
-      const stops = [{ t: T.G, X: TRACK.at(T.G - 0.01).x, y: X0 => yU(X0, t) }, ...TYPES.map(ty => ({ t: ty.t + 0.2, X: capX(ty.key === 'short' ? 560000 : BANDS[ty.key][2]), y: X0 => relY(ty.key, X0) })), { t: T.S + 0.6, X: capX(BANDS.small[2]), y: () => rowY(0) }];
+      const stops = [{ t: T.G, X: TRACK.at(T.G - 0.01).x, y: X0 => yU(X0, t) }, ...TYPES.map(ty => ({ t: ty.t + 0.2, X: capX(ty.key === 'subagents' ? 560000 : BANDS[ty.key][2]), y: X0 => relY(ty.key, X0) })), { t: T.S + 0.6, X: capX(BANDS.small[2]), y: () => rowY(0) }];
       let cur = stops[0]; X = cur.X; Y = cur.y(X); happy = 1;
       for (let i = 1; i < stops.length; i++) {
         const st = stops[i], kk = inv(st.t, st.t + 0.6, t);
@@ -369,6 +373,29 @@ function drawU(x, t) {
     }
     clawd(x, X, Y - 3, 5, { tilt, walk, phase: t * 7, armsUp, happy, squash, blink: blinkAt(t, 4) });
   }
+}
+
+// a card above the plot: how this kind of request fills the context, at its measured sizes
+function fingerprint(x, ty, t, a) {
+  if (a <= 0) return;
+  const X = 1250, Y = 56, Wd = 630, Hh = 190, sx = X + 26, sw = Wd - 52, win = 300000, k = (t - ty.t) * 1.0;
+  x.save(); x.globalAlpha = a;
+  rr(x, X, Y, Wd, Hh, 20); x.fillStyle = 'rgba(30,30,28,0.96)'; x.fill(); x.strokeStyle = tint(ty.color, 0.55); x.lineWidth = 1.5; x.stroke();
+  ICONS[ty.key](x, X + 44, Y + 40, 34, ty.color);
+  text(x, ty.name, X + 76, Y + 50, F.sans(26, 600), ty.color);
+  const strip = (yy, base, fill, flash = 0) => {
+    rr(x, sx, yy, sw, 22, 11); x.fillStyle = '#2b2b29'; x.fill();
+    rr(x, sx, yy, (sw * base) / win, 22, 6); x.fillStyle = C.sys; x.fill();
+    let px = sx + (sw * base) / win + 2, n = 0;
+    while (px < sx + (sw * Math.min(win, base + fill)) / win - 1 && n < 400) { const w = Math.max(1.5, (sw * ty.step) / win - 1.5); x.fillStyle = n % 2 ? C.cached : '#6c6b67'; x.fillRect(px, yy + 2, Math.min(w, sx + sw - px - 2), 18); px += w + 1.5; n++; }
+    if (flash > 0) { x.save(); x.globalAlpha *= flash; rr(x, sx, yy, (sw * Math.min(win, base + fill)) / win, 22, 6); x.fillStyle = '#f07a6e'; x.fill(); x.restore(); }
+  };
+  const grow = (k % 3.2) / 3.2;
+  if (ty.key === 'subagents') { [102000, 189000, 312000].forEach((run, i) => { const kk = clamp((k - i * 0.5) / 1.6); if (kk > 0) strip(Y + 72 + i * 27, 66000, run * E.out2(kk)); }); }
+  else if (ty.key === 'breaks') { const fl = Math.max(0, Math.sin(Math.PI * clamp((grow - 0.7) / 0.25))); strip(Y + 86, S.base, 230000 * grow, fl); if (fl > 0.1) { x.save(); x.globalAlpha *= fl; text(x, 'cache expired: rewrite all at 2×', sx + sw - 4, Y + 80, F.sans(18, 600), '#f07a6e', 'right'); x.restore(); } }
+  else strip(Y + 86, ty.key === 'setup' ? 86000 : S.base, 230000 * grow);
+  text(x, ty.stats, sx, Y + Hh - 26, F.sans(20), C.text2);
+  x.restore();
 }
 
 // ---------------------------------------------------------------- the pricing sequence

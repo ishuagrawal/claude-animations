@@ -43,4 +43,14 @@ export function iconShort(x, cx, cy, s, c) {
 // the measured mix: Clawd itself
 export function iconMix(x, cx, cy, s, c) { clawd(x, cx, cy + s * 0.32, s * 0.07, { shadow: false, color: c }); }
 
-export const ICONS = { steps: iconSteps, big: iconBig, replies: iconReplies, breaks: iconBreaks, short: iconShort, small: iconMix };
+// browser, computer use and simulator: a window with a pointer
+export function iconBrowser(x, cx, cy, s, c) {
+  const w = s, h = s * 0.8; rr(x, cx - w / 2, cy - h / 2, w, h, s * 0.12); stroke(x, c, s * 0.08); x.stroke();
+  x.beginPath(); x.moveTo(cx - w / 2, cy - h * 0.2); x.lineTo(cx + w / 2, cy - h * 0.2); x.stroke();
+  const px = cx + w * 0.02, py = cy - h * 0.02; x.beginPath(); x.moveTo(px, py); x.lineTo(px, py + s * 0.38); x.lineTo(px + s * 0.1, py + s * 0.29); x.lineTo(px + s * 0.27, py + s * 0.29); x.closePath(); x.fillStyle = c; x.fill();
+}
+// heavy setup: stacked layers (system prompt, tools, CLAUDE.md) loaded before any work
+export function iconSetup(x, cx, cy, s, c) {
+  [0, 1, 2].forEach(i => { rr(x, cx - s * 0.48, cy - s * 0.4 + i * s * 0.3, s * 0.96, s * 0.2, s * 0.06); x.fillStyle = c; x.fill(); });
+}
+export const ICONS = { shell: iconSteps, read: iconBig, browser: iconBrowser, write: iconReplies, breaks: iconBreaks, subagents: iconShort, setup: iconSetup, small: iconMix };
