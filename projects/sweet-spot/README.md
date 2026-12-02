@@ -1,4 +1,4 @@
-![The Sweet Spot: Clawd settled at the bottom of the usage curve](preview.png)
+![The Sweet Spot: where to compact, by kind of request](preview.png)
 
 # The Sweet Spot
 
@@ -9,7 +9,7 @@ forms a U across compaction settings, and how the bottom of that U moves with th
 
 - **Model:** Claude Opus 5.5 (`claude-opus-5-5`) in Claude Code. The cost model in `src/model.js` uses Opus 5.5 cache pricing
   and request sizes, compaction sizes and request types measured from the author's own Claude Code session history.
-- **Equivalent API cost:** about $11 (session token usage × Opus 5.5 API pricing).
+- **Equivalent API cost:** about $31 (session token usage × Opus 5.5 API pricing).
 
 ## Generate the video
 
