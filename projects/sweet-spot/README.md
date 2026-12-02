@@ -2,13 +2,13 @@
 
 # The Sweet Spot
 
-Inside a Claude Code window, Clawd re-reads the whole context on every request. The film shows why usage grows with context
-size, what each auto-compact costs, and why the cheapest compaction point depends on how you work.
+One graph, ridden by Clawd: why every request costs more as the context grows, what each auto-compact costs, why total cost
+forms a U across compaction settings, and how the bottom of that U moves with the kinds of requests you make.
 
 ## Model
 
 - **Model:** Claude Opus 5.5 (`claude-opus-5-5`) in Claude Code. The cost model in `src/model.js` uses Opus 5.5 cache pricing
-  and per-request sizes measured from the author's own Claude Code session history.
+  and request sizes, compaction sizes and request types measured from the author's own Claude Code session history.
 - **Equivalent API cost:** about $11 (session token usage × Opus 5.5 API pricing).
 
 ## Generate the video
