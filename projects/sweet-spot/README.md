@@ -21,7 +21,7 @@ cd projects/sweet-spot
 node render/render.mjs
 ```
 
-This writes `out/sweet-spot.mp4` (1920×1080, 60 fps, with sound synthesized in the page). Other commands:
+This writes `out/auto-compact-sweet-spot.mp4` (1920×1080, 60 fps, with sound synthesized in the page). Other commands:
 `node render/render.mjs --stills 12,40,70 --sheet check` makes a contact sheet; `node render/render.mjs --from 20 --to 30`
 renders part of the film to `out/preview.mp4`. Preview with a player: `npx serve -l 4111 ../..` and open
 http://localhost:4111/projects/sweet-spot/.
