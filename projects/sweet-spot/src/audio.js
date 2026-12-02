@@ -40,6 +40,7 @@ export async function renderAudio(events, duration) {
     switch (e.k) {
       case 'key': nz(t, 0.03, 0.18, 3500 + r * 1500, 2500, 2); tone(t, 180 + r * 40, 0.025, 0.05, 'triangle'); break;
       case 'send': nz(t, 0.35, 0.12, 600, 3500, 0.8); tone(t + 0.02, 660, 0.12, 0.06, 'sine', 990); break;
+      case 'msg': tone(t, 587, 0.12, 0.035, 'sine', 698); tone(t + 0.07, 880, 0.18, 0.03, 'sine'); break;
       case 'pop': tone(t, 740 + r * 80, 0.09, 0.07, 'sine', 1180); break;
       case 'whoosh': nz(t, 0.9, 0.12, 300, 2400, 0.7, 'bandpass', 0, 0.35); break;
       case 'tick': if (e.v > 0.05) tone(t, 1900 + r * 600, 0.03, 0.022 * e.v + 0.006, 'sine'); else if (t - lastBead > 0.05) { tone(t, 2400, 0.02, 0.008); lastBead = t; } break;

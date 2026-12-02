@@ -136,7 +136,7 @@ export function contextCard(x, o) {
   const a = o.alpha ?? 1;
   if (a <= 0) return g;
   x.save(); x.globalAlpha *= a;
-  if (o.label) text(x, o.label, X + 6 * s, Y - 22 * s, F.mono(25 * s), o.labelColor || '#b9b6ad');
+  if (o.label) text(x, o.label, X + 6 * s, Y - (o.labelSize ? 14 : 22 * s), F.mono(o.labelSize || 25 * s), o.labelColor || '#b9b6ad');
   x.save(); x.shadowColor = 'rgba(0,0,0,0.45)'; x.shadowBlur = 40 * s; x.shadowOffsetY = 10 * s;
   rr(x, X, Y, Wd, Hh, 26 * s); x.fillStyle = C.card; x.fill(); x.restore();
   rr(x, X, Y, Wd, Hh, 26 * s); x.strokeStyle = C.cardLine; x.lineWidth = 1.2; x.stroke();
