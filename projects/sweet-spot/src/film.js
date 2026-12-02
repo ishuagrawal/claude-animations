@@ -34,7 +34,7 @@ const LINES = [
   const r = simulate({ ...S, cap: l.cap, work: LW });
   const final = curveAt(CURVES.small, l.cap), sc = final / r.total;
   const req = r.turns.map(reqCost), cum = r.turns.map(t => t.total * sc);
-  const spikes = r.turns.map((t, i) => (t.compact ? { i, u: t.compact.cost } : null)).filter(Boolean);
+  const spikes = r.turns.map((t, i) => (t.compact ? { i, u: t.compact.cost, parts: [t.compact.read, t.compact.out, t.compact.write] } : null)).filter(Boolean);
   const nw = r.turns.map(t => t.write + t.outc);
   return { ...l, r, final, req, cum, spikes, nw };
 });
@@ -220,22 +220,23 @@ function drawLines(x, t) {
       const pts = linePts(l, t, p), gr = x.createLinearGradient(0, PTOP, 0, PBASE); gr.addColorStop(0, tint(l.color, 0.22)); gr.addColorStop(1, tint(l.color, 0.03));
       x.save(); x.globalAlpha = fillA * a; x.beginPath(); x.moveTo(pts[0][0], PBASE); pts.forEach(([X, Y]) => x.lineTo(X, Y)); x.lineTo(pts[pts.length - 1][0], PBASE); x.closePath(); x.fillStyle = gr; x.fill(); x.restore();
     }
-    // compactions: a sharp peak rising out of the line to the compaction's real cost
+    // compactions: a solid column from $0 to the compaction's real cost, split like the pricing breakdown
     const sa = a * (1 - kc) * (l !== L120 ? 1 - 0.7 * E.io2(inv(T.D, T.D + 0.6, t)) : 1);
     if (sa > 0) {
-      const labA = l !== L120 ? 1 - E.io2(inv(T.D, T.D + 0.5, t)) : 1, hw = l === L120 ? 4.5 : 12;
+      const labA = l !== L120 ? 1 - E.io2(inv(T.D, T.D + 0.5, t)) : 1, w = l === L120 ? 7 : 26;
       l.spikes.forEach((s, j) => {
         if (s.i > p) return;
-        const g = E.out3(inv(l.spikeT[j], l.spikeT[j] + 0.4, t));
-        const X = xReq(s.i), yl = yReq(l.req[Math.max(0, s.i - 1)]), yr = yReq(l.req[s.i]), ya = lerp(Math.min(yl, yr), yReq(s.u), g);
+        const g = E.out3(inv(l.spikeT[j], l.spikeT[j] + 0.45, t));
+        const X = xReq(s.i), top = PBASE - (PBASE - yReq(s.u)) * g;
         x.save(); x.globalAlpha = sa;
-        const gr = x.createLinearGradient(0, ya, 0, Math.max(yl, yr)); gr.addColorStop(0, tint(l.color, 0.75)); gr.addColorStop(1, tint(l.color, 0.12));
-        x.beginPath(); x.moveTo(X - hw, yl); x.quadraticCurveTo(X - hw * 0.15, (yl + ya) / 2 + (yl - ya) * 0.18, X, ya); x.quadraticCurveTo(X + hw * 0.15, (yr + ya) / 2 + (yr - ya) * 0.18, X + hw, yr); x.closePath();
-        x.fillStyle = gr; x.fill(); x.strokeStyle = l.color; x.lineWidth = l === L120 ? 1.2 : 2; x.lineJoin = 'round'; x.stroke();
-        if (l !== L120 || j === 0) { x.fillStyle = l.color; x.beginPath(); x.arc(X, ya, l === L120 ? 3 : 5, 0, Math.PI * 2); x.fill(); }
+        rr(x, X - w / 2, top, w, PBASE - top, Math.min(w / 2, 8)); x.clip();
+        let y = PBASE;
+        s.parts.forEach((v, k) => { const h = (PBASE - yReq(v)) * g; x.fillStyle = ['#a3a19a', C.amber, C.neu][k]; x.fillRect(X - w / 2, y - h, w, h + 0.5); y -= h; });
         x.restore();
-        if (l !== L120) { x.save(); x.globalAlpha = sa * g * labA; pill(x, money(s.u), X, ya - 18, l.color, 19); x.restore(); }
-        else if (j === 0) { x.save(); x.globalAlpha = sa * g; pill(x, `${money(s.u)} each, ${L120.spikes.length} times`, X + 120, ya - 18, l.color, 19); x.restore(); }
+        if (l !== L120) {
+          x.save(); x.globalAlpha = sa; x.strokeStyle = '#121211'; x.lineWidth = 2; rr(x, X - w / 2, top, w, PBASE - top, 8); x.stroke(); x.restore();
+          x.save(); x.globalAlpha = sa * g * labA; pill(x, money(s.u), X, top - 16, l === L400 ? C.claude : '#e6e3da', 20); x.restore();
+        } else if (j === 0) { x.save(); x.globalAlpha = sa * g; pill(x, `${money(s.u)} each, ${L120.spikes.length} times`, X + 130, top - 16, l.color, 20); x.restore(); }
       });
     }
     polyline(x, linePts(l, t, p), l.color, l === L400 ? 4.5 : 3.5, a);
