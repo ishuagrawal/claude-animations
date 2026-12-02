@@ -1,0 +1,27 @@
+![The Sweet Spot: Clawd settled at the bottom of the usage curve](preview.png)
+
+# The Sweet Spot
+
+Inside a Claude Code window, Clawd re-reads the whole context on every request. The film shows why usage grows with context
+size, what each auto-compact costs, and why the cheapest compaction point depends on how you work.
+
+## Model
+
+- **Model:** Claude Opus 5.5 (`claude-opus-5-5`) in Claude Code. The cost model in `src/model.js` uses Opus 5.5 cache pricing
+  and per-request sizes measured from the author's own Claude Code session history.
+- **Equivalent API cost:** about $11 (session token usage × Opus 5.5 API pricing).
+
+## Generate the video
+
+Prerequisites: Node ≥ 22, `ffmpeg`, Playwright's `chrome-headless-shell` (or Google Chrome). Text uses the system UI font
+(SF Pro) and SF Mono.
+
+```bash
+cd projects/sweet-spot
+node render/render.mjs
+```
+
+This writes `out/sweet-spot.mp4` (1920×1080, 60 fps, with sound synthesized in the page). Other commands:
+`node render/render.mjs --stills 12,40,70 --sheet check` makes a contact sheet; `node render/render.mjs --from 20 --to 30`
+renders part of the film to `out/preview.mp4`. Preview with a player: `npx serve -l 4111 ../..` and open
+http://localhost:4111/projects/sweet-spot/.

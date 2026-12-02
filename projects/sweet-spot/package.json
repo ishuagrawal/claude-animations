@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": { "render": "node render/render.mjs", "stills": "node render/render.mjs --stills 5,15,30 --sheet check" }
+}
